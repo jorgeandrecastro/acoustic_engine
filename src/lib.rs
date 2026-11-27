@@ -1,7 +1,5 @@
-// Copyright (C) 2026 Ton Nom
-// SPDX-License-Identifier: GPL-2.0-or-later
 
-//! Solveur acoustique 2D par différences finies (FDTD) sur grille décalée.
+//! Two-dimensional acoustic solver using the finite-difference time-domain (FDTD) method on a staggered grid.
 //!
 //! ```
 //! use acoustic_engine::{AcousticSolver2D, Waveform};

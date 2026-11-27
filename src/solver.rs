@@ -1,19 +1,19 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+
 
 use crate::grid::Grid2D;
 
-/// Forme d'onde d'une source ponctuelle.
+/// Waveform of a point source.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Waveform {
-    /// Ondelette de Ricker (dérivée seconde de gaussienne), centrée à `t = 1/freq`.
-    /// Sans composante continue : idéale pour la simulation.
+    /// Ricker wavelet (second derivative of a Gaussian), centered at `t = 1/freq`.
+    /// It has no DC component and is ideal for simulation.
     Ricker { freq: f32 },
-    /// Sinusoïde continue.
+    /// Continuous sine wave.
     Sine { freq: f32 },
 }
 
 impl Waveform {
-    /// Valeur du signal au temps `t` (secondes).
+    /// Signal value at time `t` (seconds).
     pub fn eval(&self, t: f64) -> f32 {
         match *self {
             Waveform::Ricker { freq } => {
@@ -34,12 +34,12 @@ struct Source {
     amplitude: f32,
 }
 
-/// Solveur acoustique 2D (FDTD, schéma saute-mouton sur grille décalée).
+/// Two-dimensional acoustic solver (FDTD, leapfrog scheme on a staggered grid).
 ///
-/// Disposition : `p[x,y]` au centre des cellules, `vx[x,y]` entre `p[x,y]` et
-/// `p[x+1,y]`, `vy[x,y]` entre `p[x,y]` et `p[x,y+1]`.
-/// Les frontières sont des murs rigides (vitesse normale nulle), sauf si
-/// [`set_absorbing_boundary`](Self::set_absorbing_boundary) est utilisé.
+/// Layout: `p[x,y]` is at the cell center, `vx[x,y]` is between `p[x,y]` and
+/// `p[x+1,y]`, and `vy[x,y]` is between `p[x,y]` and `p[x,y+1]`.
+/// Boundaries are rigid walls (zero normal velocity), unless
+/// [`set_absorbing_boundary`](Self::set_absorbing_boundary) is used.
 pub struct AcousticSolver2D {
     pub p: Grid2D,
     pub vx: Grid2D,
@@ -47,9 +47,9 @@ pub struct AcousticSolver2D {
     rho: Grid2D,
     inv_rho: Grid2D,
     bulk_modulus: Grid2D,
-    /// Facteur multiplicatif appliqué à chaque pas (1.0 = pas d'amortissement).
+    /// Multiplicative factor applied at each step (1.0 = no damping).
     damp: Grid2D,
-    // Nouveaux champs pour les PML
+    // PML fields
     sigma_x: Grid2D,
     sigma_y: Grid2D,
 
@@ -62,10 +62,10 @@ pub struct AcousticSolver2D {
 
 impl AcousticSolver2D {
     pub fn new(nx: usize, ny: usize, dx: f32, dy: f32, default_rho: f32, default_c: f32) -> Self {
-        assert!(nx >= 2 && ny >= 2, "la grille doit faire au moins 2x2");
+        assert!(nx >= 2 && ny >= 2,         "the grid must be at least 2x2");
         assert!(
             default_rho > 0.0 && default_c > 0.0,
-            "rho et c doivent être > 0"
+            "rho and c must be > 0"
         );
 
         let mut rho = Grid2D::new(nx, ny, dx, dy);
@@ -77,7 +77,7 @@ impl AcousticSolver2D {
         let mut damp = Grid2D::new(nx, ny, dx, dy);
         damp.fill(1.0);
 
-        // Initialisation des grilles PML à zéro par défaut
+        // Initialize PML grids to zero
         let sigma_x = Grid2D::new(nx, ny, dx, dy);
         let sigma_y = Grid2D::new(nx, ny, dx, dy);
 
@@ -89,8 +89,8 @@ impl AcousticSolver2D {
             inv_rho,
             bulk_modulus,
             damp,
-            sigma_x, // Ajouté ici
-            sigma_y, // Ajouté ici
+            sigma_x,
+            sigma_y,
             zero_row: vec![0.0; nx],
             sources: Vec::new(),
             receivers: Vec::new(),
@@ -99,22 +99,22 @@ impl AcousticSolver2D {
         }
     }
 
-    // ---------------------------------------------------------------- milieu
+    // ---------------------------------------------------------------- medium
 
-    /// Densité (lecture seule). Utiliser [`set_medium`](Self::set_medium) pour modifier.
+    /// Density (read-only). Use [`set_medium`](Self::set_medium) to modify it.
     pub fn rho(&self) -> &Grid2D {
         &self.rho
     }
 
-    /// Configure des couches absorbantes PML sur les bords.
-    /// `width` : épaisseur en nombre de cellules (ex: 20 à 30).
-    /// `max_sigma` : intensité maximale de l'amortissement.
+    /// Configures PML absorbing layers at the boundaries.
+    /// `width`: thickness in number of cells (for example, 20 to 30).
+    /// `max_sigma`: maximum damping intensity.
     pub fn set_pml_boundary(&mut self, width: usize, max_sigma: f32) {
         let (nx, ny) = (self.p.nx, self.p.ny);
 
         for y in 0..ny {
             for x in 0..nx {
-                // Distance par rapport aux bords pour l'axe X
+                // Distance from the boundaries along the X axis
                 let dist_x_left = if x < width { width - x } else { 0 };
                 let dist_x_right = if x >= nx - width {
                     x - (nx - 1 - width)
@@ -131,7 +131,7 @@ impl AcousticSolver2D {
                     self.sigma_x.set(x, y, 0.0);
                 }
 
-                // Distance par rapport aux bords pour l'axe Y
+                // Distance from the boundaries along the Y axis
                 let dist_y_top = if y < width { width - y } else { 0 };
                 let dist_y_bottom = if y >= ny - width {
                     y - (ny - 1 - width)
@@ -151,20 +151,20 @@ impl AcousticSolver2D {
         }
     }
 
-    /// Module de compressibilité K = ρc² (lecture seule).
+    /// Bulk modulus K = rho*c^2 (read-only).
     pub fn bulk_modulus(&self) -> &Grid2D {
         &self.bulk_modulus
     }
 
-    /// Définit le milieu d'une cellule : densité `rho` et vitesse du son `c`.
+    /// Defines the medium of a cell: density `rho` and speed of sound `c`.
     pub fn set_medium(&mut self, x: usize, y: usize, rho: f32, c: f32) {
-        assert!(rho > 0.0 && c > 0.0, "rho et c doivent être > 0");
+        assert!(rho > 0.0 && c > 0.0, "rho and c must be > 0");
         self.rho.set(x, y, rho);
         self.inv_rho.set(x, y, 1.0 / rho);
         self.bulk_modulus.set(x, y, rho * c * c);
     }
 
-    /// Définit le milieu d'un rectangle `[x0, x1) × [y0, y1)`.
+    /// Defines the medium of a rectangle `[x0, x1) × [y0, y1)`.
     pub fn set_medium_rect(
         &mut self,
         x0: usize,
@@ -181,7 +181,7 @@ impl AcousticSolver2D {
         }
     }
 
-    /// Vitesse du son maximale dans le domaine.
+    /// Maximum speed of sound in the domain.
     pub fn c_max(&self) -> f32 {
         self.bulk_modulus
             .as_slice()
@@ -191,29 +191,29 @@ impl AcousticSolver2D {
             .fold(0.0, f32::max)
     }
 
-    /// Pas de temps maximal stable (condition CFL 2D) pour le milieu actuel.
+    /// Maximum stable time step (2D CFL condition) for the current medium.
     pub fn max_stable_dt(&self) -> f32 {
         let inv = (1.0 / (self.p.dx * self.p.dx) + 1.0 / (self.p.dy * self.p.dy)).sqrt();
         1.0 / (self.c_max() * inv)
     }
 
-    /// `safety × max_stable_dt()`, avec `0 < safety <= 1` (0.9 est un bon choix).
+    /// `safety × max_stable_dt()`, with `0 < safety <= 1` (`0.9` is recommended).
     pub fn stable_dt(&self, safety: f32) -> f32 {
         safety * self.max_stable_dt()
     }
 
-    // ------------------------------------------------------ bords absorbants
+    // ------------------------------------------------------ absorbing boundaries
 
-    /// Couche éponge de `width` cellules sur les 4 bords.
+    /// Sponge layer of `width` cells on all four boundaries.
     ///
-    /// `max_damping` (entre 0 et 1) est la fraction d'amplitude retirée **à chaque
-    /// pas** sur le bord extérieur ; le profil décroît de façon quadratique vers
-    /// l'intérieur. Valeurs typiques : `width` 15–30, `max_damping` 0.05–0.2.
-    /// `width = 0` désactive l'amortissement (murs rigides).
+    /// `max_damping` (between 0 and 1) is the fraction of amplitude removed **at each
+    /// step** on the outer boundary; the profile decreases quadratically toward
+    /// the interior. Typical values: `width` 15–30, `max_damping` 0.05–0.2.
+    /// `width = 0` disables damping (rigid walls).
     pub fn set_absorbing_boundary(&mut self, width: usize, max_damping: f32) {
         assert!(
             (0.0..1.0).contains(&max_damping),
-            "max_damping doit être dans [0, 1)"
+            "max_damping must be in [0, 1)"
         );
         let (nx, ny) = (self.p.nx, self.p.ny);
         for y in 0..ny {
@@ -230,11 +230,11 @@ impl AcousticSolver2D {
         }
     }
 
-    // -------------------------------------------------- sources, récepteurs
+    // -------------------------------------------------- sources, receivers
 
-    /// Ajoute une source ponctuelle pilotée par une forme d'onde.
+    /// Adds a point source driven by a waveform.
     pub fn add_source(&mut self, x: usize, y: usize, waveform: Waveform, amplitude: f32) {
-        assert!(x < self.p.nx && y < self.p.ny, "source hors grille");
+        assert!(x < self.p.nx && y < self.p.ny, "source outside grid");
         self.sources.push(Source {
             x,
             y,
@@ -243,33 +243,33 @@ impl AcousticSolver2D {
         });
     }
 
-    /// Injecte instantanément une impulsion de pression.
+    /// Instantly injects a pressure impulse.
     pub fn inject_source(&mut self, x: usize, y: usize, value: f32) {
         let current = self.p.get(x, y);
         self.p.set(x, y, current + value);
     }
 
-    /// Ajoute un récepteur ; retourne son identifiant.
+    /// Adds a receiver and returns its identifier.
     pub fn add_receiver(&mut self, x: usize, y: usize) -> usize {
-        assert!(x < self.p.nx && y < self.p.ny, "récepteur hors grille");
+        assert!(x < self.p.nx && y < self.p.ny, "receiver outside grid");
         self.receivers.push((x, y));
         self.traces.push(Vec::new());
         self.receivers.len() - 1
     }
 
-    /// Signal de pression enregistré (un échantillon par pas de temps).
+    /// Recorded pressure signal (one sample per time step).
     pub fn receiver(&self, id: usize) -> &[f32] {
         &self.traces[id]
     }
 
-    /// Temps simulé écoulé (secondes).
+    /// Elapsed simulated time (seconds).
     pub fn time(&self) -> f64 {
         self.time
     }
 
     // ------------------------------------------------------------ simulation
 
-    /// Effectue un pas de simulation temporel `dt`.
+    /// Performs a time step of `dt`.
     pub fn step(&mut self, dt: f32) {
         let nx = self.p.nx;
         let ny = self.p.ny;
@@ -282,7 +282,7 @@ impl AcousticSolver2D {
             self.p.as_mut_slice()[idx] += s.amplitude * s.waveform.eval(self.time);
         }
 
-        // 1. Vitesses à partir du gradient de pression (avec PML)
+        // 1. Velocities from the pressure gradient (with PML)
         {
             let p = self.p.as_slice();
             let inv_rho = self.inv_rho.as_slice();
@@ -317,7 +317,7 @@ impl AcousticSolver2D {
             for_each_row2(self.vx.as_mut_slice(), self.vy.as_mut_slice(), nx, vel);
         }
 
-        // 2. Pression à partir de la divergence des vitesses (avec PML)
+        // 2. Pressure from the velocity divergence (with PML)
         {
             let vx = self.vx.as_slice();
             let vy = self.vy.as_slice();
@@ -336,7 +336,7 @@ impl AcousticSolver2D {
                 let sy_row = &sig_y[o..o + nx];
                 let prow = &mut prow[..nx];
 
-                // i = 0 : vx[-1] = 0 (mur)
+                // i = 0 : vx[-1] = 0 (wall)
                 let div0 = vxr[0] * inv_dx + (vyr[0] - vyp[0]) * inv_dy;
                 let damping_0 = 1.0 / (1.0 + 0.5 * dt * (sx_row[0] + sy_row[0]));
                 prow[0] = (prow[0] - dt * kr[0] * div0) * damping_0;
@@ -350,7 +350,7 @@ impl AcousticSolver2D {
             for_each_row1(self.p.as_mut_slice(), nx, prs);
         }
 
-        // 3. Enregistrement et avance du temps
+        // 3. Record samples and advance time
         for (&(x, y), trace) in self.receivers.iter().zip(self.traces.iter_mut()) {
             trace.push(self.p.get(x, y));
         }
@@ -358,7 +358,7 @@ impl AcousticSolver2D {
     }
 }
 
-// ---- Parcours des lignes : parallèle avec la feature `rayon`, séquentiel sinon.
+// ---- Row traversal: parallel with the `rayon` feature, sequential otherwise.
 
 #[cfg(feature = "rayon")]
 fn for_each_row1<F>(a: &mut [f32], nx: usize, f: F)

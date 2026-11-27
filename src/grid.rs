@@ -1,6 +1,5 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
 
-/// Grille 2D de `f32` stockée en ligne-majeure (`index = y * nx + x`).
+/// Two-dimensional `f32` grid stored in row-major order (`index = y * nx + x`).
 #[derive(Debug, Clone)]
 pub struct Grid2D {
     pub nx: usize,
@@ -41,19 +40,19 @@ impl Grid2D {
         self.data.fill(val);
     }
 
-    /// Lecture seule des données brutes (export, rendu, boucles rapides).
+    /// Read-only access to the raw data (export, rendering, and fast loops).
     #[inline]
     pub fn as_slice(&self) -> &[f32] {
         &self.data
     }
 
-    /// Écriture sur les données brutes.
+    /// Write access to the raw data.
     #[inline]
     pub fn as_mut_slice(&mut self) -> &mut [f32] {
         &mut self.data
     }
 
-    /// Ligne `y` en lecture seule.
+    /// Read-only access to row `y`.
     #[inline]
     pub fn row(&self, y: usize) -> &[f32] {
         &self.data[y * self.nx..(y + 1) * self.nx]

@@ -1,8 +1,7 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
 
 use acoustic_engine::{AcousticSolver2D, Waveform};
 
-/// Maximum de |p| ; renvoie `f32::INFINITY` si une valeur est NaN ou infinie.
+/// Maximum of |p|; returns `f32::INFINITY` if any value is NaN or infinite.
 fn max_abs(s: &AcousticSolver2D) -> f32 {
     s.p.as_slice().iter().fold(0.0f32, |m, v| {
         if v.is_finite() {
@@ -13,7 +12,7 @@ fn max_abs(s: &AcousticSolver2D) -> f32 {
     })
 }
 
-/// Milieu normalisé : c = 1, rho = 1, dx = 1.
+/// Normalized medium: c = 1, rho = 1, dx = 1.
 fn unit_solver(n: usize) -> AcousticSolver2D {
     AcousticSolver2D::new(n, n, 1.0, 1.0, 1.0, 1.0)
 }
@@ -41,9 +40,9 @@ fn symmetry_of_the_wave() {
         let u = s.p.get(c, c + d);
         let b = s.p.get(c, c - d);
         let tol = 1e-4 * max_abs(&s);
-        assert!((r - l).abs() < tol, "gauche/droite d={d}: {r} vs {l}");
+        assert!((r - l).abs() < tol, "left/right d={d}: {r} vs {l}");
         assert!((r - u).abs() < tol, "x/y d={d}: {r} vs {u}");
-        assert!((r - b).abs() < tol, "haut/bas d={d}: {r} vs {b}");
+        assert!((r - b).abs() < tol, "top/bottom d={d}: {r} vs {b}");
     }
 }
 
@@ -55,21 +54,21 @@ fn causality_no_signal_faster_than_sound() {
     s.add_source(c, c, Waveform::Ricker { freq: 0.05 }, 1.0);
     let rx = s.add_receiver(c + 60, c);
     let dt = s.stable_dt(0.5);
-    // Le Ricker est centré à t = 20 ; le front ne peut pas arriver avant ~ 60/c.
-    // Avant t = 40, rien ne doit être mesuré (l'onde a parcouru < 40 cellules depuis t=0).
+    // The Ricker pulse is centered at t = 20; the front cannot arrive before ~60/c.
+    // Before t = 40, nothing should be measured (the wave has traveled <40 cells since t=0).
     let steps = (40.0 / dt) as usize;
     for _ in 0..steps {
         s.step(dt);
     }
     let early = s.receiver(rx).iter().fold(0.0f32, |m, v| m.max(v.abs()));
-    assert!(early < 1e-6, "signal trop précoce: {early}");
+    assert!(early < 1e-6, "signal too early: {early}");
 
-    // Plus tard, le signal arrive bien.
+    // Later, the signal arrives.
     for _ in 0..(120.0 / dt) as usize {
         s.step(dt);
     }
     let later = s.receiver(rx).iter().fold(0.0f32, |m, v| m.max(v.abs()));
-    assert!(later > 1e-3, "le signal n'est jamais arrivé: {later}");
+    assert!(later > 1e-3, "the signal never arrived: {later}");
 }
 
 #[test]
@@ -81,7 +80,7 @@ fn stable_below_cfl() {
         s.step(dt);
     }
     let m = max_abs(&s);
-    assert!(m <= 1.0, "instabilité: {m}");
+    assert!(m <= 1.0, "instability: {m}");
 }
 
 #[test]
@@ -93,7 +92,7 @@ fn unstable_above_cfl() {
         s.step(dt);
     }
     let m = max_abs(&s);
-    assert!(m > 10.0, "devrait diverger, m = {m}");
+    assert!(m > 10.0, "should diverge, m = {m}");
 }
 
 #[test]
@@ -112,12 +111,12 @@ fn absorbing_boundary_removes_energy() {
     };
     let rigid = run(false);
     let sponge = run(true);
-    assert!(sponge < 0.05 * rigid, "rigide = {rigid}, éponge = {sponge}");
+    assert!(sponge < 0.05 * rigid, "rigid = {rigid}, sponge = {sponge}");
 }
 
 #[test]
 fn heterogeneous_medium_changes_arrival_time() {
-    // Bande rapide (c = 2) entre source et récepteur : arrivée plus tôt.
+    // Fast band (c = 2) between source and receiver: earlier arrival.
     let arrival =
         |fast: bool| {
             let mut s = unit_solver(201);

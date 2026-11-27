@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
-//! Mesure le débit du solveur : cargo run --release --example bench [--features rayon]
+//! Measures solver throughput: cargo run --release --example bench [--features rayon]
 
 use acoustic_engine::AcousticSolver2D;
 use std::time::Instant;
@@ -11,7 +10,7 @@ fn main() {
     let dt = s.stable_dt(0.9);
 
     for _ in 0..10 {
-        s.step(dt); // échauffement
+        s.step(dt); // warm-up
     }
     let steps = 200;
     let t0 = Instant::now();
@@ -20,5 +19,5 @@ fn main() {
     }
     let secs = t0.elapsed().as_secs_f64();
     let mcells = (n * n * steps) as f64 / secs / 1e6;
-    println!("{n}x{n}, {steps} pas : {secs:.2} s  ->  {mcells:.0} Mcellules/s");
+    println!("{n}x{n}, {steps} steps: {secs:.2} s -> {mcells:.0} Mcells/s");
 }

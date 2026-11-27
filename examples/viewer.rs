@@ -1,6 +1,5 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
-//! Visualisation temps réel : cargo run --release --example viewer [--features rayon]
-//! Rouge = surpression, bleu = dépression, gris = obstacle. Échap pour quitter.
+//! Real-time visualization: cargo run --release --example viewer [--features rayon]
+//! Red = overpressure, blue = underpressure, gray = obstacle. Press Escape to quit.
 
 use acoustic_engine::{AcousticSolver2D, Waveform};
 use minifb::{Key, Window, WindowOptions};
@@ -11,11 +10,11 @@ const SCALE: usize = 3;
 const STEPS_PER_FRAME: usize = 4;
 
 fn main() {
-    // Air : rho = 1.2 kg/m³, c = 340 m/s, cellules de 1 m
+    // Air: rho = 1.2 kg/m^3, c = 340 m/s, 1 m cells
     let mut s = AcousticSolver2D::new(N, N, 1.0, 1.0, 1.2, 340.0);
-    s.set_pml_boundary(25, 15.0); // 25 cellules de largeur, intensité 15.0
+    s.set_pml_boundary(25, 15.0); // 25-cell width, intensity 15.0
 
-    // Obstacle : mur très dense (même c, pour ne pas réduire le pas de temps)
+    // Obstacle: very dense wall (same c to avoid reducing the time step)
     s.set_medium_rect(190, 90, 200, 210, 1200.0, 340.0);
 
     s.add_source(100, 150, Waveform::Ricker { freq: 25.0 }, 1.0);
@@ -24,7 +23,7 @@ fn main() {
     let (w, h) = (N * SCALE, N * SCALE);
     let mut buffer = vec![0u32; w * h];
     let mut window = Window::new("acoustic-engine", w, h, WindowOptions::default())
-        .expect("impossible de créer la fenêtre");
+        .expect("failed to create the window");
     window.limit_update_rate(Some(Duration::from_micros(16_600)));
 
     let mut gain = 1e-6f32;
@@ -33,7 +32,7 @@ fn main() {
             s.step(dt);
         }
 
-        // Gain automatique (décroît lentement, remonte avec le pic courant)
+        // Automatic gain (decreases slowly and rises with the current peak)
         let peak = s.p.as_slice().iter().fold(0.0f32, |m, v| m.max(v.abs()));
         gain = (gain * 0.995).max(peak).max(1e-6);
 
